@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat Message</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background: #ece5dd;
+    }
+
+    .chat-container {
+      width: 100%;
+      max-width: 480px;
+      height: 90vh;
+      background: #efeae2;
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Header */
+    .chat-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f0f2f5;
+      padding: 12px 15px;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .chat-header img {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+    }
+
+    .chat-header .info {
+      flex: 1;
+    }
+
+    .chat-header h3 {
+      font-size: 16px;
+    }
+
+    .chat-header span {
+      font-size: 12px;
+      color: #666;
+    }
+
+    /* Messages area */
+    .chat-messages {
+      flex: 1;
+      background-size: cover;
+      padding: 15px;
+      overflow-y: auto;
+    }
+
+    .message {
+      max-width: 75%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.4;
+      word-wrap: break-word;
+      position: relative;
+    }
+
+    .message.sent {
+      background: #dcf8c6;
+      margin-left: auto;
+      border-top-right-radius: 0;
+    }
+
+    .message.received {
+      background: #ffffff;
+      margin-right: auto;
+      border-top-left-radius: 0;
+    }
+
+    .timestamp {
+      display: block;
+      font-size: 11px;
+      color: #888;
+      margin-top: 3px;
+      text-align: right;
+    }
+
+    /* Input area */
+    .chat-input {
+      display: flex;
+      align-items: center;
+      padding: 10px;
+      background: #f0f2f5;
+      border-top: 1px solid #ddd;
+    }
+
+    .chat-input input {
+      flex: 1;
+      padding: 10px 15px;
+      border-radius: 20px;
+      border: none;
+      outline: none;
+      font-size: 14px;
+    }
+
+    .chat-input button {
+      margin-left: 10px;
+      background: #008069;
+      border: none;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: background 0.2s;
+      font-size: 16px;
+    }
+
+    .chat-input button:hover {
+      background: #006d5b;
+    }
+
+    .sender-name {
+      font-size: 12px;
+      color: #777;
+      margin-top: 4px;
+      text-align: right;
+      font-style: italic;
+    }
+
+    /* Different style for received messages */
+    .message.received .sender-name {
+      text-align: left;
+      color: #555;
+      font-weight: 500;
+    }
+
+    /* Responsive */
+    @media (max-width: 500px) {
+      .chat-container {
+        height: 100vh;
+        border-radius: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="chat-container">
+    <!-- Header -->
+    <div class="chat-header">
+      <img src="https://i.pravatar.cc/100?img=1" alt="User" />
+      <div class="info">
+        <h3>Friends Group</h3>
+        <span id="online">0 Online</span>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div id="chat-messages" class="chat-messages">
+    </div>
+
+    <!-- Input -->
+    <div class="chat-input">
+      <input type="text" id="msg" placeholder="Type a message..." />
+      <button type="button" onclick="sendMessage()">➤</button>
+    </div>
+  </div>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+<script>
+  const username = prompt("Your name") || "Anonymous";
+
+  const socket = io("http://localhost:4000", {
+    query: { name: username }
+  });
+
+  const input = document.getElementById("msg");
+  const messages = document.getElementById("chat-messages");
+  const onlineEl = document.getElementById("online");
+
+  let typingTimeout;
+  let isTyping = false;
+
+  // ✅ Typing indicator (safe)
+  input.addEventListener("input", () => {
+    if (!isTyping) {
+      socket.emit("typing");
+      isTyping = true;
+    }
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+      socket.emit("stoppedTyping");
+      isTyping = false;
+    }, 1500);
+  });
+
+  function addMessage(msg, sender, type = "received") {
+    const div = document.createElement("div");
+    div.className = `message ${type}`;
+    const time = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    div.innerHTML = `
+      <p>${msg}</p>
+      <span class="timestamp">${time}</span>
+      <div class="sender-name">${sender}</div>
+    `;
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function sendMessage() {
+    const text = input.value.trim();
+    if (!text) return;
+
+    socket.emit("conversation", text);
+    addMessage(text, "You", "sent");
+    input.value = "";
+  }
+
+  // ✅ Socket events
+  socket.on("connect", () => {
+    addMessage(`Connected as ${username}`, "System", "received");
+  });
+
+  socket.on("conversation", (data) => {
+    if (!data) return;
+    addMessage(data.message, data.name);
+  });
+
+  socket.on("online-count", (count) => {
+    onlineEl.innerText = `${count} Online`;
+  });
+
+  socket.on("user-joined", (data) => {
+    addMessage(data.message, "System");
+  });
+
+  socket.on("user-left", (data) => {
+    addMessage(data.message, "System");
+  });
+</script>
+
+  <!-- <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <script>
+    
+    const input = document.getElementById('msg');
+    let typingTimeout;
+    let isTyping = false;
+    input.addEventListener('focus', () => {
+      console.log(' Input focused');
+    });
+    input.addEventListener('blur', () => {
+      console.log('Input blurred');
+      if (isTyping) {
+        socket.emit('stoppedTyping', { user: 'Rahul' });
+        isTyping = false;
+      }
+    });
+    input.addEventListener('input', () => {
+  if (!isTyping) {
+    socket.emit('typing', '');
+    isTyping = true;
+  }
+
+  clearTimeout(typingTimeout);
+
+  typingTimeout = setTimeout(() => {
+    socket.emit('stoppedTyping', '');
+    isTyping = false;
+  }, 1500);
+});
+    const username = prompt("Your name") || 'Anonymous'
+    const socket = io("http://localhost:4000", {
+      query: { name: username }
+    })
+
+    function addMessage(msg, sender) {
+      const parent = document.getElementById("chat-messages");
+      let div = document.createElement("div")
+      div.classList.add("message", "received")
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      div.innerHTML = `\n<p>${msg}</p>\n<span class="timestamp">${time}</span>\n<div class="sender-name">${sender}</div>`
+      parent.appendChild(div);
+      parent.scrollTop = parent.scrollHeight;
+    }
+
+    function addMessageOwn(msg, sender) {
+      const parent = document.getElementById("chat-messages");
+      let div = document.createElement("div")
+      div.classList.add("message", "sent")
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      div.innerHTML = `\n<p>${msg}</p>\n<span class="timestamp">${time}</span>\n<div class="sender-name">${sender}</div>`
+      parent.appendChild(div);
+      parent.scrollTop = parent.scrollHeight;
+    }
+    function changeStatus(){
+      const element = document.getElementById('online');
+      element.innerHTML="online"
+    }
+
+    function sendMessage() {
+      const input = document.getElementById('msg')
+      const text = input.value.trim()
+      if (!text) return
+      socket.emit('conversation', text)
+      addMessageOwn(text)
+      input.value = ''
+    }
+
+    socket.on("connect", () => {
+      addMessageOwn(`Connected as ${username}`, 'System')
+    })
+
+    socket.on('message', (data) => {
+      if (!data) return
+      // avoid duplicating own messages
+      if (data.sender === username) return
+      addMessage(data.msg, data.sender)
+    })
+
+    socket.on('online', (count) => {
+      const el = document.getElementById('online')
+      if (el) el.innerText = `${count} Online`
+    })
+    socket.on("user-joined", (msg) => {
+      addMessage(" 1 " + msg.message, msg.name)
+    });
+    socket.on("user-left", (msg) => {
+      addMessage(msg);
+    });
+    socket.on("conversation", (msg) => {
+      addMessage(msg);
+    });
+    socket.on("disconnected", (users) => {
+      // addMessage(msg);
+      changeStatus(users)
+    });
+  </script> -->
+</body>
+
+</html>
